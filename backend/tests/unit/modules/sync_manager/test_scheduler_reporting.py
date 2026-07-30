@@ -10,8 +10,9 @@ no-op visibly a no-op.
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date
 
+from app.modules.data_health.service import DatasetHealth, Verdict
 from app.modules.sync_manager.scheduler import SyncScheduler
 from app.modules.sync_manager.tasks.base import SyncResult
 
@@ -69,26 +70,96 @@ def test_genuine_new_data_is_reported_without_the_alert() -> None:
     assert "本輪 0 筆新資料" not in msg
 
 
-def test_freshness_line_flags_stale_price_data() -> None:
-    stale = date(2026, 4, 30)
-    today = date(2026, 7, 30)
+def test_freshness_line_reports_coverage_not_just_the_newest_row() -> None:
+    """One current symbol must not read as a healthy dataset.
 
-    line = SyncScheduler._format_freshness(latest=stale, today=today)
+    The first version of this line used max(stock_prices.date) and would
+    have rendered the incident state as "落後 0 天" — the same green light
+    that hid the outage for three months.
+    """
+    line = SyncScheduler._format_freshness(
+        DatasetHealth(
+            dataset="prices",
+            table="stock_prices",
+            rows=667199,
+            latest_date=date(2026, 7, 30),
+            lag_days=0,
+            symbols_at_latest=48,
+            symbols_with_any_data=480,
+            symbols_total=3114,
+            coverage_pct=1.5,
+            median_lag_days=91,
+            verdict=Verdict.DEGRADED,
+            reason="只有 48/3114 檔追到最新日期（1.5%），其餘落後",
+        )
+    )
 
-    assert "2026-04-30" in line
-    assert "91" in line
+    assert "48/3114" in line
     assert "⚠️" in line
+    assert "0 天" not in line, "the misleading max(date) lag must not be the headline"
 
 
-def test_freshness_line_is_clean_when_data_is_current() -> None:
-    today = date(2026, 7, 30)
-    line = SyncScheduler._format_freshness(latest=today - timedelta(days=1), today=today)
+def test_freshness_line_is_clean_when_coverage_is_broad() -> None:
+    line = SyncScheduler._format_freshness(
+        DatasetHealth(
+            dataset="prices",
+            table="stock_prices",
+            rows=999,
+            latest_date=date(2026, 7, 30),
+            lag_days=0,
+            symbols_at_latest=3000,
+            symbols_with_any_data=3000,
+            symbols_total=3114,
+            coverage_pct=96.3,
+            median_lag_days=0,
+            verdict=Verdict.OK,
+            reason="3000/3114 檔為最新",
+        )
+    )
 
     assert "⚠️" not in line
+    assert "3000/3114" in line
 
 
 def test_freshness_line_handles_no_data_at_all() -> None:
-    line = SyncScheduler._format_freshness(latest=None, today=date(2026, 7, 30))
+    line = SyncScheduler._format_freshness(
+        DatasetHealth(
+            dataset="prices",
+            table="stock_prices",
+            rows=0,
+            latest_date=None,
+            lag_days=None,
+            symbols_at_latest=0,
+            symbols_with_any_data=0,
+            symbols_total=3114,
+            coverage_pct=0.0,
+            median_lag_days=None,
+            verdict=Verdict.EMPTY,
+            reason="資料表沒有任何資料",
+        )
+    )
 
     assert "⚠️" in line
     assert "無資料" in line
+
+
+def test_median_lag_is_surfaced_when_symbols_are_behind() -> None:
+    """ "Half your universe is 91 days behind" is the sentence that matters."""
+    line = SyncScheduler._format_freshness(
+        DatasetHealth(
+            dataset="prices",
+            table="stock_prices",
+            rows=1,
+            latest_date=date(2026, 7, 30),
+            lag_days=0,
+            symbols_at_latest=48,
+            symbols_with_any_data=480,
+            symbols_total=3114,
+            coverage_pct=1.5,
+            median_lag_days=91,
+            verdict=Verdict.DEGRADED,
+            reason="x",
+        )
+    )
+
+    assert "91" in line

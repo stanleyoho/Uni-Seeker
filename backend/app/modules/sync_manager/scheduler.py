@@ -3,19 +3,19 @@
 from __future__ import annotations
 
 import traceback
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import structlog
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from st_notify import AsyncNotifier
 
 from app.config import settings
-from app.models.price import StockPrice
 from app.models.sync_state import SyncState
+from app.modules.data_health.service import DatasetHealth, Verdict, build_report
 from app.modules.sync_manager.rate_limiter import RateLimiter
 from app.modules.sync_manager.tasks.base import SyncResult, SyncTask
 from app.modules.sync_manager.tasks.f13_filings import F13FilingsSyncTask
@@ -236,17 +236,14 @@ class SyncScheduler:
         msg = self._format_results(results)
         # Freshness is reported from the data itself, not from job status —
         # a task can "complete" every night and still be months behind.
-        latest = await self._latest_price_date(db)
         today = datetime.now(tz=ZoneInfo("Asia/Taipei")).date()
-        msg = f"{msg}\n\U0001f4c5 {self._format_freshness(latest, today)}"
+        report = await build_report(db, today=today)
+        prices = next((d for d in report.datasets if d.dataset == "prices"), None)
+        if prices is not None:
+            msg = f"{msg}\n\U0001f4c5 {self._format_freshness(prices)}"
         await self._notify(msg)
 
         return results
-
-    async def _latest_price_date(self, db: AsyncSession) -> date | None:
-        """Newest date present in ``stock_prices``, or ``None`` when empty."""
-        q = await db.execute(select(func.max(StockPrice.date)))
-        return q.scalar_one_or_none()
 
     # ------------------------------------------------------------------
     # Telegram helpers
@@ -277,17 +274,27 @@ class SyncScheduler:
         return max(0, result.records_synced - result.details.get(_UNCHANGED_KEY, 0))
 
     @staticmethod
-    def _format_freshness(latest: date | None, today: date) -> str:
-        """One-line data-freshness verdict for the notification.
+    def _format_freshness(health: DatasetHealth) -> str:
+        """One-line usability verdict for the notification.
 
-        This is the number that would have caught the 2026-07 incident on
-        day one: not "did the job run" but "how old is the newest row".
+        Reports *coverage* rather than the age of the newest row. An
+        earlier version of this line used ``max(stock_prices.date)`` and
+        would have rendered the 2026-07 incident as "落後 0 天" — a single
+        symbol reaching today was enough to look perfect while 3,000
+        others sat months behind. That is the exact green light that let
+        the outage run for three months.
         """
-        if latest is None:
-            return "\u26a0\ufe0f 最新行情: 無資料"
-        lag = (today - latest).days
-        mark = "\u26a0\ufe0f " if lag > _FRESHNESS_ALERT_DAYS else ""
-        return f"{mark}最新行情: {latest.isoformat()}（落後 {lag} 天）"
+        if health.rows == 0 or health.latest_date is None:
+            return "⚠️ 行情覆蓋: 無資料"
+
+        mark = "" if health.verdict is Verdict.OK else "⚠️ "
+        line = (
+            f"{mark}行情覆蓋: {health.symbols_at_latest}/{health.symbols_total} 檔"
+            f"追到 {health.latest_date.isoformat()}"
+        )
+        if health.median_lag_days:
+            line += f"（半數落後 ≥{health.median_lag_days} 天）"
+        return line
 
     def _format_results(self, results: list[SyncResult]) -> str:
         """Format sync results as an HTML message for Telegram."""

@@ -7,6 +7,7 @@ from app.api.v1.backtest import router as backtest_router
 from app.api.v1.backtest_jobs import router as backtest_jobs_router
 from app.api.v1.billing import router as billing_router
 from app.api.v1.company import router as company_router
+from app.api.v1.data_health import router as data_health_router
 from app.api.v1.etf_arbitrage import router as etf_arbitrage_router
 from app.api.v1.factors import router as factors_router
 from app.api.v1.financial_metrics import router as financial_metrics_router
@@ -40,6 +41,7 @@ from app.api.v1.watchlist import router as watchlist_router
 from app.api.v1.ws import router as ws_router
 
 v1_router = APIRouter(prefix="/api/v1")
+v1_router.include_router(data_health_router)
 v1_router.include_router(auth_router)
 v1_router.include_router(onboarding_router)
 v1_router.include_router(prices_router)
