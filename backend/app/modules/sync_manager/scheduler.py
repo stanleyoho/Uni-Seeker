@@ -4,17 +4,18 @@ from __future__ import annotations
 
 import traceback
 from datetime import UTC, date, datetime
+from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import structlog
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from st_notify import AsyncNotifier
 
 from app.config import settings
 from app.models.price import StockPrice
 from app.models.sync_state import SyncState
-from app.modules.notifier.telegram import TelegramNotifier
 from app.modules.sync_manager.rate_limiter import RateLimiter
 from app.modules.sync_manager.tasks.base import SyncResult, SyncTask
 from app.modules.sync_manager.tasks.f13_filings import F13FilingsSyncTask
@@ -33,6 +34,12 @@ from app.obs.metrics import SYNC_TASK_FAILURES_TOTAL
 # Truncate to that ceiling rather than risk a `value too long` write failure
 # (which would itself become a silent fail).
 _ERROR_MESSAGE_MAX_LEN = 2000
+
+# ST-Channel forum topic this service posts to (st_notify.TOPICS owns the
+# thread id). Notifications used to go to a private DM, which put the
+# chat_id in two places and left this the only service outside the shared
+# routing table.
+UNI_SEEKER_TOPIC = "uni-seeker"
 
 # SyncResult.details key that stock_info uses for rows it re-wrote with
 # identical values. Excluded from the "new data" figure in notifications.
@@ -86,12 +93,17 @@ class SyncScheduler:
             "industry_aggregates": IndustryAggregatesSyncTask(),
             "f13_filings": F13FilingsSyncTask(),
         }
-        self._notifier: TelegramNotifier | None = None
+        # st_notify owns the ST-Channel chat_id and topic map, so only the
+        # token is configured here — an unset `telegram_chat_id` no longer
+        # silently disables notifications. Importing st_notify also installs
+        # bot-token redaction on the httpx / telegram loggers.
+        self._notifier: AsyncNotifier | None = None
 
-        if settings.telegram_bot_token and settings.telegram_chat_id:
-            self._notifier = TelegramNotifier(
+        if settings.telegram_bot_token:
+            self._notifier = AsyncNotifier(
                 bot_token=settings.telegram_bot_token,
-                chat_id=settings.telegram_chat_id,
+                default_topic=UNI_SEEKER_TOPIC,
+                dead_letter_path=Path(settings.telegram_dead_letter_path),
             )
 
     @property
@@ -241,11 +253,15 @@ class SyncScheduler:
     # ------------------------------------------------------------------
 
     async def _notify(self, message: str) -> None:
-        """Send a Telegram notification if configured. Auto-prefixes [Uni-Seeker]."""
+        """Send a Telegram notification if configured.
+
+        Best-effort by contract: ``AsyncNotifier`` already retries and
+        dead-letters, and a notification failure must never abort a sync
+        run, so anything still escaping is logged and swallowed.
+        """
         if self._notifier:
             try:
-                prefixed = f"[Uni-Seeker]\n{message}"
-                await self._notifier.send(prefixed)
+                await self._notifier.send(message)
             except Exception as e:
                 logger.error("telegram_notify_failed", error=str(e))
 

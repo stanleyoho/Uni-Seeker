@@ -1853,6 +1853,14 @@ asyncio = [
 ]
 
 [[package]]
+name = "st-notify"
+version = "0.1.0"
+source = { git = "https://github.com/stanleyoho/st-notify.git?rev=e467503d6fcc9037e7246292f012eb6b5bc15617#e467503d6fcc9037e7246292f012eb6b5bc15617" }
+dependencies = [
+    { name = "httpx" },
+]
+
+[[package]]
 name = "starlette"
 version = "0.52.1"
 source = { registry = "https://pypi.org/simple" }
@@ -2013,6 +2021,7 @@ dependencies = [
     { name = "redis" },
     { name = "sentry-sdk", extra = ["fastapi"] },
     { name = "sqlalchemy", extra = ["asyncio"] },
+    { name = "st-notify" },
     { name = "stripe" },
     { name = "structlog" },
     { name = "ta-lib" },
@@ -2065,6 +2074,7 @@ requires-dist = [
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.8.0" },
     { name = "sentry-sdk", extras = ["fastapi"], specifier = ">=2.0,<3" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0.36" },
+    { name = "st-notify", git = "https://github.com/stanleyoho/st-notify.git?rev=e467503d6fcc9037e7246292f012eb6b5bc15617" },
     { name = "stripe", specifier = ">=7.0.0" },
     { name = "structlog", specifier = ">=24.1,<25" },
     { name = "ta-lib", specifier = ">=0.6.0" },

@@ -38,9 +38,19 @@ class Settings(BaseSettings):
     finmind_api_url: str = "https://api.finmindtrade.com/api/v4"
     finmind_api_token: str = ""
 
-    # Telegram (legacy single-channel notifier used by app.modules.notifier)
+    # Telegram — sync notifications go through the shared st-notify package,
+    # which owns the ST-Channel chat_id and the "uni-seeker" topic. Only the
+    # token is configured here.
     telegram_bot_token: str = ""
+    # No longer read by any application code — st_notify owns the chat_id
+    # since the sync scheduler moved to the shared notifier. Kept so an
+    # existing .env carrying it does not fail validation; drop it once the
+    # deployed .env files have been cleaned up.
     telegram_chat_id: str = ""
+    # Where AsyncNotifier parks messages that failed every retry, so a
+    # Telegram outage loses nothing. Relative paths resolve against the
+    # process cwd (backend/ under both uvicorn and docker).
+    telegram_dead_letter_path: str = "data/telegram_dead_letter.jsonl"
 
     # Telegram (Uni-Seeker per-user fan-out — 13F new-filing alerts).
     # Kept separate so the 13F notifier has its own bot identity and

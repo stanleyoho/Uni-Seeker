@@ -309,7 +309,8 @@ async def test_empty_symbol_is_retried_after_cooldown_expires(db_session: AsyncS
             dataset="prices",
             stock_id=stock.id,
             last_synced_date=date(2020, 1, 1),
-            last_run_at=datetime.now(UTC) - (PriceSyncTask.EMPTY_RETRY_COOLDOWN + timedelta(days=1)),
+            last_run_at=datetime.now(UTC)
+            - (PriceSyncTask.EMPTY_RETRY_COOLDOWN + timedelta(days=1)),
             status="empty",
             records_synced=0,
             error_message=None,
