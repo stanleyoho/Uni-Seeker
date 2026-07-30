@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import traceback
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import structlog
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.models.price import StockPrice
 from app.models.sync_state import SyncState
 from app.modules.notifier.telegram import TelegramNotifier
 from app.modules.sync_manager.rate_limiter import RateLimiter
@@ -31,6 +33,14 @@ from app.obs.metrics import SYNC_TASK_FAILURES_TOTAL
 # Truncate to that ceiling rather than risk a `value too long` write failure
 # (which would itself become a silent fail).
 _ERROR_MESSAGE_MAX_LEN = 2000
+
+# SyncResult.details key that stock_info uses for rows it re-wrote with
+# identical values. Excluded from the "new data" figure in notifications.
+_UNCHANGED_KEY = "未變動"
+
+# How many days the newest price row may lag before the notification calls
+# it out. TWSE closes for at most ~5 consecutive days (Lunar New Year).
+_FRESHNESS_ALERT_DAYS = 5
 
 logger = structlog.get_logger()
 
@@ -212,9 +222,19 @@ class SyncScheduler:
         results = await self.run_all(db, batch_size)
 
         msg = self._format_results(results)
+        # Freshness is reported from the data itself, not from job status —
+        # a task can "complete" every night and still be months behind.
+        latest = await self._latest_price_date(db)
+        today = datetime.now(tz=ZoneInfo("Asia/Taipei")).date()
+        msg = f"{msg}\n\U0001f4c5 {self._format_freshness(latest, today)}"
         await self._notify(msg)
 
         return results
+
+    async def _latest_price_date(self, db: AsyncSession) -> date | None:
+        """Newest date present in ``stock_prices``, or ``None`` when empty."""
+        q = await db.execute(select(func.max(StockPrice.date)))
+        return q.scalar_one_or_none()
 
     # ------------------------------------------------------------------
     # Telegram helpers
@@ -229,10 +249,35 @@ class SyncScheduler:
             except Exception as e:
                 logger.error("telegram_notify_failed", error=str(e))
 
+    @staticmethod
+    def _effective_records(result: SyncResult) -> int:
+        """Rows that actually changed, excluding no-op upserts.
+
+        ``records_synced`` counts every row a task wrote, including rows
+        whose values were identical to what was already stored. Reporting
+        that raw number is what let three months of dead syncs render as
+        ``stock_info: 2748 筆`` every single night.
+        """
+        return max(0, result.records_synced - result.details.get(_UNCHANGED_KEY, 0))
+
+    @staticmethod
+    def _format_freshness(latest: date | None, today: date) -> str:
+        """One-line data-freshness verdict for the notification.
+
+        This is the number that would have caught the 2026-07 incident on
+        day one: not "did the job run" but "how old is the newest row".
+        """
+        if latest is None:
+            return "\u26a0\ufe0f 最新行情: 無資料"
+        lag = (today - latest).days
+        mark = "\u26a0\ufe0f " if lag > _FRESHNESS_ALERT_DAYS else ""
+        return f"{mark}最新行情: {latest.isoformat()}（落後 {lag} 天）"
+
     def _format_results(self, results: list[SyncResult]) -> str:
         """Format sync results as an HTML message for Telegram."""
         lines: list[str] = ["\U0001f4ca <b>Uni-Seeker 同步完成</b>\n"]
         total_records = 0
+        total_effective = 0
         total_errors = 0
 
         for r in results:
@@ -242,9 +287,18 @@ class SyncScheduler:
                 icon = "\u26a0\ufe0f"
             else:
                 icon = "\u274c"
-            lines.append(
-                f"{icon} <b>{r.dataset}</b>: {r.records_synced} 筆 ({r.stocks_processed} 支)"
-            )
+            effective = self._effective_records(r)
+            if effective != r.records_synced:
+                # Separate "changed" from "merely looked at" so a no-op run
+                # cannot masquerade as a productive one.
+                lines.append(
+                    f"{icon} <b>{r.dataset}</b>: 實際新增/變更 {effective} 筆"
+                    f" · 掃過 {r.records_synced} 筆 ({r.stocks_processed} 支)"
+                )
+            else:
+                lines.append(
+                    f"{icon} <b>{r.dataset}</b>: {r.records_synced} 筆 ({r.stocks_processed} 支)"
+                )
             # Surface per-task breakdown (e.g. stock_info: 新增 N · 改名 M · 換產業 K).
             if r.details:
                 non_zero = [(k, v) for k, v in r.details.items() if v]
@@ -257,9 +311,14 @@ class SyncScheduler:
             if r.errors > 0:
                 lines.append(f"   \u2514 {r.errors} 錯誤")
             total_records += r.records_synced
+            total_effective += self._effective_records(r)
             total_errors += r.errors
 
-        lines.append(f"\n\U0001f4c8 合計: {total_records} 筆資料")
+        lines.append(f"\n\U0001f4c8 合計: {total_effective} 筆新資料 / 掃過 {total_records} 筆")
+        if total_effective == 0:
+            # The failure mode this whole block exists for: every task
+            # "succeeded" and nothing new landed. Say so, loudly.
+            lines.append("\u26a0\ufe0f <b>本輪 0 筆新資料 — 請檢查上游來源</b>")
         if total_errors > 0:
             lines.append(f"\u26a0\ufe0f {total_errors} 個錯誤")
 
