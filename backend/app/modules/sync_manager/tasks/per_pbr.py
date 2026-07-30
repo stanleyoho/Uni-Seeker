@@ -16,6 +16,7 @@ from app.models.stock import Stock
 from app.models.sync_state import SyncState
 from app.models.valuation import StockValuation
 from app.modules.finmind.client import FinMindClient, FinMindRateLimitError
+from app.modules.finmind.symbols import to_finmind_id
 from app.modules.sync_manager.rate_limiter import RateLimiter
 from app.modules.sync_manager.tasks.base import SyncResult, SyncTask
 
@@ -76,7 +77,7 @@ class PerPbrSyncTask(SyncTask):
                 if state and state.last_synced_date
                 else date(2020, 1, 1)
             )
-            data_id = stock.symbol.replace(".TW", "")
+            data_id = to_finmind_id(stock.symbol)
 
             if not await rate_limiter.wait_and_acquire(timeout=30):
                 result.stopped_reason = "rate_limit"

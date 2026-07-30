@@ -31,6 +31,7 @@ from app.modules.etf_arbitrage.classifier import (
     classify_sentiment,
 )
 from app.modules.finmind.market_provider import FinMindMarketProvider
+from app.modules.finmind.symbols import to_finmind_id
 
 logger = structlog.get_logger()
 
@@ -167,7 +168,7 @@ class ETFArbitrageService:
             sentiment = classify_sentiment(premium)
             rows.append(
                 ETFArbitrageRow(
-                    symbol=stock.symbol.replace(".TW", "").replace(".TWO", ""),
+                    symbol=to_finmind_id(stock.symbol),
                     name=stock.name,
                     type=etf_type,
                     estimated_nav=nav,
@@ -263,7 +264,7 @@ class ETFArbitrageService:
         empty_responses = 0
         start = (date.today() - timedelta(days=_NAV_LOOKBACK_DAYS)).isoformat()
         for stock in stocks:
-            symbol_id = stock.symbol.replace(".TW", "").replace(".TWO", "")
+            symbol_id = to_finmind_id(stock.symbol)
             try:
                 raw = await self._provider.fetch_etf_nav(
                     stock_id=symbol_id,

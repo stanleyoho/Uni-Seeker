@@ -13,6 +13,7 @@ from app.models.industry import Industry
 from app.models.price import StockPrice
 from app.models.stock import Stock
 from app.modules.finmind.institutional_provider import FinMindInstitutionalProvider
+from app.modules.finmind.symbols import to_finmind_id
 from app.modules.indicators.rsi import RSIIndicator
 from app.modules.indicators.talib_wrappers import rsi_last
 from app.modules.low_base.batch import compute_low_base_batch
@@ -204,7 +205,7 @@ async def scan_low_base(
             extra_kwargs: dict[str, float | None] = {}
             # --- Institutional flow ---
             try:
-                raw_symbol = symbol.replace(".TW", "").replace(".TWO", "")
+                raw_symbol = to_finmind_id(symbol)
                 raw_inst = await institutional_provider.fetch_institutional(
                     stock_id=raw_symbol,
                     start_date=inst_start,
@@ -326,7 +327,7 @@ async def get_stock_low_base_score(
         # --- Institutional flow ---
         try:
             provider = FinMindInstitutionalProvider()
-            raw_symbol = symbol.replace(".TW", "").replace(".TWO", "")
+            raw_symbol = to_finmind_id(symbol)
             raw_inst = await provider.fetch_institutional(
                 stock_id=raw_symbol,
                 start_date=inst_start,

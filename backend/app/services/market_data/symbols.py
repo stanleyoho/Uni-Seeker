@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import enum
 
+from app.modules.finmind.symbols import to_finmind_id
+
 
 class MarketClass(enum.StrEnum):
     """Coarse market bucket a symbol belongs to.
@@ -69,9 +71,9 @@ def to_bare_tw_code(symbol: str) -> str:
     FinMind's API keys on the bare ``stock_id`` (``"2330"``), whereas the
     rest of the system uses suffixed symbols (``"2330.TW"``). This is the
     inverse of the ``f"{code}.TW"`` formatting done in the TW providers.
+
+    Alias for :func:`app.modules.finmind.symbols.to_finmind_id`, which owns
+    the one implementation of this conversion. Kept under its original name
+    for the market-data callers that already import it.
     """
-    s = symbol.strip()
-    for suffix in (".TWO", ".TW"):
-        if s.upper().endswith(suffix):
-            return s[: -len(suffix)]
-    return s
+    return to_finmind_id(symbol)

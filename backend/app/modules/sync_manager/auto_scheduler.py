@@ -236,6 +236,7 @@ class AutoSyncScheduler:
         from app.models.enums import Market
         from app.models.stock import Stock
         from app.modules.finmind.market_provider import FinMindMarketProvider
+        from app.modules.finmind.symbols import to_finmind_id
 
         provider = FinMindMarketProvider()
         async with async_session() as db:
@@ -250,7 +251,7 @@ class AutoSyncScheduler:
         start = (date.today() - timedelta(days=7)).isoformat()
         ok = 0
         for etf in etfs:
-            symbol_id = etf.symbol.replace(".TW", "").replace(".TWO", "")
+            symbol_id = to_finmind_id(etf.symbol)
             try:
                 raw = await provider.fetch_etf_nav(stock_id=symbol_id, start_date=start)
             except Exception as exc:

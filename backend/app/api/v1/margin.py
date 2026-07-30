@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_db
+from app.modules.finmind.symbols import to_finmind_id
 from app.modules.margin.twse_margin import TWSEMarginProvider
 from app.schemas.margin import MarginDataResponse, MarginListResponse, MarginUpdateResponse
 
@@ -72,9 +73,9 @@ async def get_margin_by_symbol(
         data = await provider.fetch_margin_data()
 
     # Find the matching symbol
-    clean = symbol.replace(".TW", "").replace(".TWO", "")
+    clean = to_finmind_id(symbol)
     for d in data:
-        d_clean = d.symbol.replace(".TW", "").replace(".TWO", "")
+        d_clean = to_finmind_id(d.symbol)
         if d_clean == clean or d.symbol == symbol:
             margin_usage = (d.margin_balance / d.margin_limit * 100) if d.margin_limit > 0 else 0
             short_usage = (d.short_balance / d.short_limit * 100) if d.short_limit > 0 else 0

@@ -16,6 +16,7 @@ from app.modules.backtester.bootstrap import BootstrapMetrics, MetricCI
 from app.modules.backtester.engine import MIN_DATA_POINTS, BacktestConfig, BacktestEngine
 from app.modules.finmind.client import FinMindClient
 from app.modules.finmind.institutional_provider import FinMindInstitutionalProvider
+from app.modules.finmind.symbols import to_finmind_id
 from app.modules.strategy import create_default_registry
 from app.modules.strategy.composite import CompositeStrategy
 from app.schemas.backtest import (
@@ -50,7 +51,7 @@ async def _fetch_chip_data(
     symbol: str, start_date: str, end_date: str
 ) -> dict[str, list[dict[str, Any]]]:
     """Fetch institutional + margin + shareholding data from FinMind."""
-    data_id = symbol.replace(".TW", "")
+    data_id = to_finmind_id(symbol)
     client = FinMindClient(token=settings.finmind_api_token, base_url=settings.finmind_api_url)
     provider = FinMindInstitutionalProvider(client)
 
