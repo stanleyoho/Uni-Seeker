@@ -10,6 +10,7 @@ project's.
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
 import pytest
 from st_notify import TOPICS, AsyncNotifier
@@ -23,39 +24,42 @@ def test_topic_constant_is_registered_in_the_shared_map() -> None:
 
 
 def test_notifier_is_the_shared_async_notifier(monkeypatch: pytest.MonkeyPatch) -> None:
-    from app.config import settings
-
-    monkeypatch.setattr(settings, "telegram_bot_token", "1111111111:TESTTESTTESTTESTTESTTESTTEST")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "1111111111:TESTTESTTESTTESTTESTTESTTEST")
 
     s = SyncScheduler()
 
     assert isinstance(s._notifier, AsyncNotifier)
 
 
-def test_no_notifier_without_a_token(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_no_notifier_when_no_token_is_configured_anywhere(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     """Token-less runs stay notification-free rather than erroring."""
-    from app.config import settings
-
-    monkeypatch.setattr(settings, "telegram_bot_token", "")
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
+    monkeypatch.setenv("ST_NOTIFY_TOKEN_FILE", str(tmp_path / "absent"))
 
     assert SyncScheduler()._notifier is None
 
 
-def test_chat_id_setting_is_no_longer_required(monkeypatch: pytest.MonkeyPatch) -> None:
-    """st_notify owns the chat_id; an unset local setting must not disable notifications."""
-    from app.config import settings
+def test_token_comes_from_the_shared_file_without_local_config(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """No UNI_TELEGRAM_BOT_TOKEN needed — st_notify owns the credential.
 
-    monkeypatch.setattr(settings, "telegram_bot_token", "1111111111:TESTTESTTESTTESTTESTTESTTEST")
-    monkeypatch.setattr(settings, "telegram_chat_id", "")
+    Pinning this stops the .env copy creeping back: a second copy is what
+    made rotation a three-file edit that failed silently when missed.
+    """
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
+    shared = tmp_path / "token"
+    shared.write_text("3333333333:FROMSHAREDFILEFROMSHAREDFILE")
+    monkeypatch.setenv("ST_NOTIFY_TOKEN_FILE", str(shared))
 
     assert SyncScheduler()._notifier is not None
 
 
 async def test_notify_failure_never_propagates(monkeypatch: pytest.MonkeyPatch) -> None:
     """A dead Telegram must not take the sync run down with it."""
-    from app.config import settings
-
-    monkeypatch.setattr(settings, "telegram_bot_token", "1111111111:TESTTESTTESTTESTTESTTESTTEST")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "1111111111:TESTTESTTESTTESTTESTTESTTEST")
     s = SyncScheduler()
 
     async def boom(*_args: object, **_kwargs: object) -> None:

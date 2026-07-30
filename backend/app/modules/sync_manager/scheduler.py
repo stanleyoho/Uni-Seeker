@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import structlog
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from st_notify import AsyncNotifier
+from st_notify import AsyncNotifier, resolve_token
 
 from app.config import settings
 from app.models.sync_state import SyncState
@@ -93,15 +93,16 @@ class SyncScheduler:
             "industry_aggregates": IndustryAggregatesSyncTask(),
             "f13_filings": F13FilingsSyncTask(),
         }
-        # st_notify owns the ST-Channel chat_id and topic map, so only the
-        # token is configured here — an unset `telegram_chat_id` no longer
-        # silently disables notifications. Importing st_notify also installs
-        # bot-token redaction on the httpx / telegram loggers.
+        # st_notify owns the whole Telegram configuration — chat_id, topic
+        # map, and the token itself (shared file, see st_notify.token). No
+        # credential is read here on purpose: a second copy in this repo's
+        # .env is what made rotation a three-file edit that failed silently
+        # when one was missed. Importing st_notify also installs bot-token
+        # redaction on the httpx / telegram loggers.
         self._notifier: AsyncNotifier | None = None
 
-        if settings.telegram_bot_token:
+        if resolve_token():
             self._notifier = AsyncNotifier(
-                bot_token=settings.telegram_bot_token,
                 default_topic=UNI_SEEKER_TOPIC,
                 dead_letter_path=Path(settings.telegram_dead_letter_path),
             )

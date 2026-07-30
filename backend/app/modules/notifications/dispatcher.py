@@ -31,7 +31,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from app.config import settings
+from st_notify import resolve_token
+
 from app.modules.notifications.email_sender import send_email
 from app.modules.notifications.telegram_sender import send_telegram_message
 from app.obs.logging import get_logger
@@ -99,7 +100,9 @@ async def dispatch_notification(
     # Eligibility check up-front so we don't even count "attempted" if
     # the user never bound a chat id. That mirrors the F13 service's
     # original skip semantics.
-    bot_token = settings.uni_telegram_bot_token
+    # Same shared credential as every other service — resolved through
+    # st_notify rather than a per-repo .env copy, so rotation is one write.
+    bot_token = resolve_token()
     chat_id = user.telegram_chat_id
     if bot_token and chat_id:
         results["channels_attempted"] = int(results["channels_attempted"]) + 1
