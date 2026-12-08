@@ -25,7 +25,7 @@
 - 專案已封存。所有程式都已合併進 `main`（2026-12-08 封存 PR 是 #133）。
 - **資料同步與背景排程預設關閉**：`UNI_SCHEDULER_ENABLED` 預設 `False`（`backend/app/config.py` 的 `scheduler_enabled`；docker 模式的變數名是 `SCHEDULER_ENABLED`，見第 10 節）。不設定就不會自動抓資料、不會發 Telegram。要開見第 10 節。
 - **warroom 已移除 Uni-Seeker**：`/Users/stanley/stanley-project/warroom/services.yaml` 的 `uni-seeker-backend`、`uni-seeker-frontend` 兩段已在 2026-12-08 註解掉。要放回去見第 6 節。
-- 資料庫裡的資料停在關閉排程當時的日期，不會更新。要看資料新舊用第 9 節的健康度 endpoint。
+- **本機資料已刪除（2026-12-08，沒有備份）**：PostgreSQL `uni_seeker`（約 1.1 GB）、Redis 的 `uni:*` key、`backend/.env`、`backend/prediction_engine.db`、`backend/data/`。重啟要照下面的最短重啟路徑建空資料庫、重建 `backend/.env`（FinMind token 回 finmindtrade.com 帳號重拿），再依第 9 節手動同步資料。
 - 截圖已搬離專案根目錄：`~/stanley-project/archive/uni-seeker-screenshots/2026-12-08/`。已刪除的遠端分支記錄在 `~/stanley-project/archive/uni-seeker-remote-branches-deleted-2026-12-08.txt` 與 `uni-seeker-local-branches-deleted-2026-12-08.txt`。
 
 ### 最短重啟路徑
