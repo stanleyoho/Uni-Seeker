@@ -64,6 +64,7 @@ async def test_schedulers_disabled_keeps_job_worker(monkeypatch):
 
     async with main.lifespan(main.app):
         assert main.auto_scheduler.is_running is False
+        assert get_scheduler().running is False
 
     assert start.await_count == 1
     assert stop.await_count == 1
