@@ -22,7 +22,7 @@
 
 ## 2. 目前狀態（2026-12-08）
 
-- 專案已封存。所有程式都已合併進 `main`（2026-12-08 最後一個 PR 是 #132）。
+- 專案已封存。所有程式都已合併進 `main`（2026-12-08 封存 PR 是 #133）。
 - **資料同步與背景排程預設關閉**：`UNI_SCHEDULER_ENABLED` 預設 `False`（`backend/app/config.py` 的 `scheduler_enabled`；docker 模式的變數名是 `SCHEDULER_ENABLED`，見第 10 節）。不設定就不會自動抓資料、不會發 Telegram。要開見第 10 節。
 - **warroom 已移除 Uni-Seeker**：`/Users/stanley/stanley-project/warroom/services.yaml` 的 `uni-seeker-backend`、`uni-seeker-frontend` 兩段已在 2026-12-08 註解掉。要放回去見第 6 節。
 - 資料庫裡的資料停在關閉排程當時的日期，不會更新。要看資料新舊用第 9 節的健康度 endpoint。
@@ -240,8 +240,9 @@ warroom 之前這樣跑：後端 `uvicorn :8000`（cwd `Uni-Seeker/backend`）�
 2. 確認 `backend/.venv`（第 4.1 節）、`backend/.env`（第 4.2 節）、資料庫（第 4.3 節）、`frontend/node_modules`（第 4.5 節）都已備好。
 3. 重啟 warroom：`launchctl kickstart -k gui/$(id -u)/com.stanley.warroom`
 4. 到 warroom 的 `/service/uni-seeker` 頁面確認兩個服務是 running。
+5. 到 Uptime Kuma 取消暫停 `uni-seeker-backend`、`uni-seeker-frontend` 兩個 push 監控（退役時暫停，見 warroom `services.yaml` 的退役說明）。
 
-註解與還原的實際內容以 warroom repo 的 git 歷史為準（`git -C /Users/stanley/stanley-project/warroom log -p -- services.yaml`）。warroom 重啟指令未在 2026-12-08 實跑（驗證方法：照上面步驟做一次）。
+註解與還原的實際內容以 warroom repo 的 git 歷史為準（`git -C /Users/stanley/stanley-project/warroom log -p -- services.yaml`；退役 PR：https://github.com/stanleyoho/warroom/pull/1）。2026-12-08 退役時實跑過重啟指令：`launchctl kickstart -k gui/$(id -u)/com.stanley.warroom` 之後 warroom 正常運作（state = running），8000、3001 不再有程序監聽。還原方向（取消註解後重啟）沒有實跑過。
 
 ## 7. 環境變數與 API key
 
