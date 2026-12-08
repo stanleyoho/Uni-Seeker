@@ -55,3 +55,4 @@ daily-task/
 backend/data/
 
 !docs/images/*.png
+docker-compose.override.yml
