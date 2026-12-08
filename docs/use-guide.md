@@ -24,22 +24,27 @@
 
 - 專案已封存。所有程式都已合併進 `main`（2026-12-08 封存 PR 是 #133）。
 - **資料同步與背景排程預設關閉**：`UNI_SCHEDULER_ENABLED` 預設 `False`（`backend/app/config.py` 的 `scheduler_enabled`；docker 模式的變數名是 `SCHEDULER_ENABLED`，見第 10 節）。不設定就不會自動抓資料、不會發 Telegram。要開見第 10 節。
-- **warroom 已移除 Uni-Seeker**：`/Users/stanley/stanley-project/warroom/services.yaml` 的 `uni-seeker-backend`、`uni-seeker-frontend` 兩段已在 2026-12-08 註解掉。要放回去見第 6 節。
+- **不再由 warroom 執行，也不在這台 Mac 長期跑**：warroom 的 Uni-Seeker 設定已刪除，這台 Mac 的 warroom 也已停用（見第 6 節）。之後要長期跑，方向是改成 docker 架構、部署到另一台長期開機的工作主機（哪一台未定）；這項工作還沒做，目前 docker 建置的問題見第 5 節。
 - **本機資料已刪除（2026-12-08，沒有備份）**：PostgreSQL `uni_seeker`（約 1.1 GB）、Redis 的 `uni:*` key、`backend/.env`、`backend/prediction_engine.db`、`backend/data/`。重啟要照下面的最短重啟路徑建空資料庫、重建 `backend/.env`（FinMind token 回 finmindtrade.com 帳號重拿），再依第 9 節手動同步資料。
 - 截圖已搬離專案根目錄：`~/stanley-project/archive/uni-seeker-screenshots/2026-12-08/`。已刪除的遠端分支記錄在 `~/stanley-project/archive/uni-seeker-remote-branches-deleted-2026-12-08.txt` 與 `uni-seeker-local-branches-deleted-2026-12-08.txt`。
+
+- **會動到外部的動作**（其他步驟只影響本機）：
+  - 手動同步（第 9 節）會呼叫 FinMind 等外部 API、消耗 FinMind 額度；`run-all` 開始與結束時各發一則 Telegram。
+  - 打開排程（第 10 節）後，後端會定時抓資料並發 Telegram。
+  - 停掉或改連接埠前，先確認 8000、3000–3002 沒有被其他專案占用。
 
 ### 最短重啟路徑
 
 照順序做，每步的細節在連結的章節：
 
 1. clone 專案、備好工具與 GitHub 存取（第 3.1 節）
-2. 建 `backend/.env`（第 4.2 節）
+2. 建 `backend/.env`，要同步資料就一併填 FinMind token（第 4.2 節）
 3. `uv sync`（第 4.1 節）
 4. `createdb` 並跑 `init_fresh_db.py`（第 4.3 節）
 5. 啟動後端（第 4.4 節）
 6. 啟動前端（第 4.5 節）
-7. 手動同步資料：先 `stock_info`，再 `prices`（第 9 節）
-8. 查 `GET /api/v1/health/data` 確認資料能用（第 9 節）
+7. 手動同步資料：先 `stock_info`，再 `prices`；`GET /api/v1/sync/status` 裡該任務的 `status` 變成 `completed` 才算成功（其他值的意思見第 9 節）
+8. 查 `GET /api/v1/health/data`：`prices` 的判定是 `ok` 就能用；排程關著時 `overall` 不會是 `ok`（原因見第 9 節）
 9. 要自動更新或通知再開排程與通知（第 10、11 節）
 
 ## 3. 前置需求
@@ -57,7 +62,7 @@ brew services start postgresql@16 && brew services start redis  # 未驗證：�
 gh auth login && gh auth setup-git                              # st-notify 走 https，需要憑證
 ```
 
-- GitHub 存取要同時滿足：ssh key（AAE 的 `ssh://git@github.com/...`）與 https 憑證（st-notify）。
+- GitHub 存取要同時滿足：ssh key（AAE＝`adaptive-alpha-engine`，私有套件 repo，網址 `ssh://git@github.com/...`）與 https 憑證（st-notify）。
 - 2026-12-08 在這台 Mac 實測用的版本（「tested with」，不是下限）：Node v25.9.0、npm 11.12.1、PostgreSQL 14.18（Homebrew）、Redis 8.8.0、uv 0.13.9。上面 brew 的 `postgresql@16` 是 README 與 compose 寫的版本，沒有在本機模式驗證過；這台實測是 14.18。
 - Telegram token 檔見第 11 節。
 
@@ -93,22 +98,22 @@ uv sync
 乾淨 clone 沒有這個檔（被 `.gitignore` 排除），**要自己建**。後端從啟動時的工作目錄讀 `.env`（`backend/app/config.py`：`env_file=".env"`），所以要在 `backend/` 底下啟動。最少三行（驗證可啟動）：
 
 ```bash
-UNI_DATABASE_URL=postgresql+asyncpg://<mac 使用者名>@localhost:5432/<資料庫名>
+UNI_DATABASE_URL=postgresql+asyncpg://<mac 使用者名>@localhost:5432/uni_seeker
 UNI_REDIS_URL=redis://localhost:6379/0
 UNI_JWT_SECRET_KEY=<用 openssl rand -hex 32 產生>
 ```
 
-其他變數（FinMind token 等）見第 7 節。不要設 `UNI_SCHEDULER_ENABLED`，排程預設關閉（第 10 節）。
+要同步資料（第 9 節）再加一行 `UNI_FINMIND_API_TOKEN=<token>`，token 在 finmindtrade.com 帳號取得。其他變數見第 7 節。不要設 `UNI_SCHEDULER_ENABLED`，排程預設關閉（第 10 節）。
 
 ### 4.3 建資料庫並建表
 
 ```bash
-createdb <資料庫名>
+createdb uni_seeker
 cd /Users/stanley/stanley-project/Uni-Seeker/backend
 uv run python scripts/init_fresh_db.py
 ```
 
-驗證（2026-12-08，新的空 DB）：exit 0，輸出最後一行 `✅ Bootstrap complete.`，public schema 有 45 張表。這支腳本用 `Base.metadata.create_all` 建表再 `alembic stamp head`；單純 `alembic upgrade head` 在空 DB 會失敗（腳本開頭 docstring 說明）。腳本拒絕在已有資料的 DB 上執行，要覆蓋需 `--force`。
+驗證（2026-12-08，新的空 DB）：exit 0，輸出最後一行 `✅ Bootstrap complete.`，public schema 有 45 張表。這支腳本用 `Base.metadata.create_all` 建表再 `alembic stamp head`；單純 `alembic upgrade head` 在空 DB 會失敗（腳本開頭 docstring 說明）。腳本拒絕在已有資料的 DB 上執行，要覆蓋需 `--force`。2026-12-08 驗證時用的是另一個暫時資料庫與暫存目錄裡的乾淨 clone，驗證完都已刪除（`dropdb`、刪暫存目錄），埠 18000、3002 上的程序也已停掉。
 
 ### 4.4 啟動後端
 
@@ -140,6 +145,21 @@ NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1 npm run dev -- -p 3001
 - 瀏覽器 console 會出現 `GET /api/v1/watchlist/` 401，是還沒登入的預期結果，不是故障。
 - 前端剛開時多數頁面沒有資料，接著做第 9 節。
 
+### 4.6 停止與重來
+
+1. 停服務：在跑後端、前端的兩個終端機各按 Ctrl-C。
+2. 確認排程沒開：`backend/.env` 裡沒有 `UNI_SCHEDULER_ENABLED=true`（第 10 節）。
+3. 要清空資料重來：
+
+```bash
+dropdb uni_seeker                      # 刪掉整個資料庫，無法復原
+createdb uni_seeker
+cd /Users/stanley/stanley-project/Uni-Seeker/backend
+uv run python scripts/init_fresh_db.py
+```
+
+已有資料的資料庫不想刪，可以改跑 `init_fresh_db.py --force` 覆蓋（第 4.3 節）。第 3 步未在 2026-12-08 實跑（實跑的是空資料庫的 `createdb` 加 `init_fresh_db.py`）。
+
 ## 5. 啟動方式 B：docker compose（目前 build 失敗）
 
 **2026-12-08 驗證：`docker compose build backend` exit 1。**
@@ -150,6 +170,8 @@ fatal: could not read Username for 'https://github.com': terminal prompts disabl
 ```
 
 原因：`backend/Dockerfile` 只把 AAE 兩個套件改成 COPY 進 image 的本機 path，st-notify 仍在 image 內用 `git+https` 從 github.com 抓；st-notify 現在是私有 repo，image 內沒有憑證（`backend/Dockerfile:38-39, 52-62`）。決議：不改程式與 Dockerfile，主要方式改走第 4 節。
+
+這次驗證留下的東西：建置在抓 st-notify 時就失敗，沒有產生 Uni-Seeker 的 image，也沒有 container 或 volume（2026-12-08 `docker image ls`、`docker ps -a`、`docker volume ls` 都查不到 uni-seeker）。第 5.2 節用到的 `docker-compose.override.yml` 寫在暫存目錄的乾淨 clone 裡，已隨 clone 刪除。失敗前已完成的建置步驟留在 Docker 的共用建置快取，和其他專案的快取混在一起，沒有個別清；要清可跑 `docker builder prune`，但它會一併清掉所有專案沒在用的快取。
 
 要讓 docker 能用，需要擇一修（尚未選擇、尚未實作）：
 
@@ -230,19 +252,18 @@ compose 與容器啟動都不會建表（`backend/Dockerfile` 的 CMD 只跑 uvi
 - 前端：`http://localhost:3001`（沒用 override 則 `:3000`）。
 - 停止：`docker compose down`（資料在 volume `pgdata`，`down -v` 才會清掉）。
 
-## 6. 啟動方式 C：重新放回 warroom
+## 6. warroom（已不再執行 Uni-Seeker）
 
-warroom 之前這樣跑：後端 `uvicorn :8000`（cwd `Uni-Seeker/backend`）、前端 `npm run dev -- -p 3001`。這兩段已在 2026-12-08 註解掉。要放回去：
+warroom 是本機的服務監控面板。2026-12-08 之前它負責跑 Uni-Seeker 的後端（`uvicorn :8000`）與前端（`npm run dev -- -p 3001`）；現在已不再管理 Uni-Seeker，這條啟動方式也不再提供。
 
-1. 編輯 `/Users/stanley/stanley-project/warroom/services.yaml`，找到 `name: uni-seeker-backend` 與 `name: uni-seeker-frontend` 兩段，取消註解。原本內容是：
-   - backend：`cwd: ${STANLEY_ROOT}/Uni-Seeker/backend`，`cmd: [".venv/bin/uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8000"]`
-   - frontend：`cwd: ${STANLEY_ROOT}/Uni-Seeker/frontend`，`cmd: ["npm", "run", "dev", "--", "-p", "3001"]`
-2. 確認 `backend/.venv`（第 4.1 節）、`backend/.env`（第 4.2 節）、資料庫（第 4.3 節）、`frontend/node_modules`（第 4.5 節）都已備好。
-3. 重啟 warroom：`launchctl kickstart -k gui/$(id -u)/com.stanley.warroom`
-4. 到 warroom 的 `/service/uni-seeker` 頁面確認兩個服務是 running。
-5. 到 Uptime Kuma 取消暫停 `uni-seeker-backend`、`uni-seeker-frontend` 兩個 push 監控（退役時暫停，見 warroom `services.yaml` 的退役說明）。
+| 日期 | 變更 | 位置 |
+|---|---|---|
+| 2026-12-08 | `services.yaml` 的 `uni-seeker-backend`、`uni-seeker-frontend` 先註解掉 | warroom PR #1（https://github.com/stanleyoho/warroom/pull/1） |
+| 2026-12-08 | 註解掉的兩段與退役說明整段刪除 | warroom PR #3（https://github.com/stanleyoho/warroom/pull/3） |
+| 2026-12-08 | 這台 Mac 的 warroom 停用：`launchctl bootout` 後刪除 `~/Library/LaunchAgents/com.stanley.warroom.plist`；`.env.warroom` 刪掉 `KUMA_PUSH_UNI_SEEKER_BACKEND`、`_FRONTEND` | 本機（不在版控） |
 
-註解與還原的實際內容以 warroom repo 的 git 歷史為準（`git -C /Users/stanley/stanley-project/warroom log -p -- services.yaml`；退役 PR：https://github.com/stanleyoho/warroom/pull/1）。2026-12-08 退役時實跑過重啟指令：`launchctl kickstart -k gui/$(id -u)/com.stanley.warroom` 之後 warroom 正常運作（state = running），8000、3001 不再有程序監聽。還原方向（取消註解後重啟）沒有實跑過。
+- 當時的設定原文在 warroom 的 git 歷史：`git -C /Users/stanley/stanley-project/warroom log -p -- services.yaml`。
+- Windows 主機上的 Uptime Kuma（埠 3011）原本有 `uni-seeker-backend`、`uni-seeker-frontend` 兩個 push 監控。現在是否還在、是否已暫停：未驗證（2026-12-08 從這台 Mac 連不到該主機）。還在的話會因收不到心跳一直顯示 DOWN，在 Kuma 的網頁介面刪除即可，與 Uni-Seeker 本身無關。
 
 ## 7. 環境變數與 API key
 
@@ -256,7 +277,7 @@ warroom 之前這樣跑：後端 `uvicorn :8000`（cwd `Uni-Seeker/backend`）�
 | `UNI_DATABASE_URL`、`UNI_REDIS_URL` | 本機模式的連線字串 | 本機 `backend/.env` | 本機必填 |
 | `UNI_JWT_SECRET_KEY` | 本機模式的 JWT 簽章 | 自己產生 | 本機必填（預設空字串） |
 | `SCHEDULER_ENABLED`（docker，寫在根目錄 `.env`） | 排程總開關，預設 false；compose 轉成容器的 `UNI_SCHEDULER_ENABLED` | 第 10 節 | 選填 |
-| `UNI_SCHEDULER_ENABLED`（本機／warroom，寫在 `backend/.env`） | 同上開關；**docker 模式寫這個無效** | 第 10 節 | 選填 |
+| `UNI_SCHEDULER_ENABLED`（本機，寫在 `backend/.env`） | 同上開關；**docker 模式寫這個無效** | 第 10 節 | 選填 |
 | `FINMIND_API_TOKEN`／`UNI_FINMIND_API_TOKEN` | FinMind 資料來源（台股主要資料） | finmindtrade.com 註冊取得 | 要同步資料時必填；無 token 能否抓、額度多少：未驗證 |
 | `UNI_FINMIND_API_URL` | FinMind API 位址，預設 `https://api.finmindtrade.com/api/v4` | — | 選填 |
 | `TELEGRAM_BOT_TOKEN`、`TELEGRAM_CHAT_ID`（compose） | 舊的 Telegram 設定，**現在不被讀取**（`config.py` 註解：由 st-notify 管理，只為了 .env 驗證保留） | — | 不需要 |
@@ -332,11 +353,11 @@ curl "$BASE/sync/scheduler"                        # 排程狀態
 1. 建表（第 4.3 節）。
 2. `stock_info`（股票清單）。
 3. `prices`。其餘依需要：`margin`、`tw_institutional`、`per_pbr`、`revenue`、`financials`、`valuation`、`industry_aggregates`。
-4. 每步用 `GET /sync/status` 看 `status`、`error_message`；遇速率限制（`stopped_reason: rate_limit`）等額度恢復再重跑，同步有進度記錄會接續。「接續」是依 `catchup_sync` 的設計推論，未實測。
+4. 每步用 `GET /sync/status` 看 `status`、`error_message`。`status` 的值：`never_run`（沒跑過）、`running`、`completed`（完成）、`partial`（撞到速率限制，停在一半）、`error`（`scheduler.py:141`、`:192-198`、`:367`）。遇速率限制（`stopped_reason: rate_limit`）等額度恢復再重跑，同步有進度記錄會接續。「接續」是依 `catchup_sync` 的設計推論，未實測。
 
 `f13_filings` 任務在 `sync_manager/tasks/f13_filings.py`，可以手動跑；排程開啟後另有第 10 節的 13F 排程。
 
-**資料集健康度**：`GET /api/v1/health/data`（`backend/app/api/v1/data_health.py`，不需登入）。回傳每個資料集的筆數、日期、涵蓋率與判定 `ok`／`degraded`／`stale`／`empty`，`overall` 是最差的一項。目前涵蓋 `prices`、`margin`、`signal_scans`、`price_estimates` 四個資料集（`backend/app/modules/data_health/service.py` 的 `_Source` 清單）。重新啟用後先看這支，判斷畫面上的資料能不能信。
+**資料集健康度**：`GET /api/v1/health/data`（`backend/app/api/v1/data_health.py`，不需登入）。回傳每個資料集的筆數、日期、涵蓋率與判定 `ok`／`degraded`／`stale`／`empty`，`overall` 是最差的一項。目前涵蓋 `prices`、`margin`、`signal_scans`、`price_estimates` 四個資料集（`backend/app/modules/data_health/service.py` 的 `_Source` 清單）。重新啟用後先看這支，判斷畫面上的資料能不能信。`signal_scans` 只由排程每天 17:40 的四大買賣點掃描寫入（`backend/app/modules/sync_manager/auto_scheduler.py:97-107`），排程關著時會一直是 `empty`，所以 `overall` 不會是 `ok`；這只影響訊號相關頁面。`price_estimates` 由哪個任務寫入：未查。
 
 ## 10. 重新打開排程
 
@@ -345,7 +366,7 @@ curl "$BASE/sync/scheduler"                        # 排程狀態
 | 啟動方式 | 在哪裡設 | 變數名稱 |
 |---|---|---|
 | docker compose | 專案根目錄 `.env` | `SCHEDULER_ENABLED=true` |
-| 本機開發、warroom（uvicorn 跑在 `backend/`） | `backend/.env` | `UNI_SCHEDULER_ENABLED=true` |
+| 本機開發（uvicorn 跑在 `backend/`） | `backend/.env` | `UNI_SCHEDULER_ENABLED=true` |
 
 docker 模式下 compose 的 `environment:` 把 `${SCHEDULER_ENABLED:-false}` 轉成容器內的 `UNI_SCHEDULER_ENABLED`（`docker-compose.yml`），且 `environment:` 優先於 `backend/.env`，所以在根目錄 `.env` 寫 `UNI_SCHEDULER_ENABLED=true` 對 docker 無效（`.env.example` 兩個名稱都有：`UNI_SCHEDULER_ENABLED=false` 與 `SCHEDULER_ENABLED=false`，docker 只有後者有作用）。改完重啟後端（docker：`docker compose up -d`）。
 
@@ -387,9 +408,9 @@ printf '%s' '<token>' > ~/.config/st-notify/token
 chmod 600 ~/.config/st-notify/token
 ```
 
-這台 Mac 的檔案是 1 行、46 bytes、權限 `-rw-------`（驗證 2026-12-08）。token 本身是 Telegram bot token（向 BotFather 取得）；Stanley 把它存在哪個密碼管理器：未驗證，查不到，換機前先確認。
+這台 Mac 的檔案是 1 行、46 bytes、權限 `-rw-------`（驗證 2026-12-08）。token 本身是 Telegram bot token（向 BotFather 取得）。這個 token 的備份位置沒有紀錄；換機時從這個檔複製過去，檔案遺失就到 BotFather 重新產生一個 token。
 
-- **本機模式與 warroom 模式**：後端直接跑在主機上，讀得到上述 token 檔，通知可用。
+- **本機模式**：後端直接跑在主機上，讀得到上述 token 檔，通知可用。
 - **docker 模式：目前不會發。** 容器讀不到主機的 `~/.config/st-notify/token`，compose 也沒有掛載它（`docker-compose.yml` 的 volumes 只有 backend 與 AAE 套件）。容器化的做法是用環境變數 `TELEGRAM_BOT_TOKEN`，但 compose 目前沒有把它傳進 backend 容器（`environment:` 傳的是 `UNI_TELEGRAM_BOT_TOKEN`，且 `config.py` 註明這個不被讀取）；改法與是否生效：未驗證。發送失敗的訊息會存到 `data/telegram_dead_letter.jsonl`（`telegram_dead_letter_path`），不會遺失，但也不會送出。
 - `.env` 的 `TELEGRAM_BOT_TOKEN`、`TELEGRAM_CHAT_ID` 現在沒有作用（第 7 節）。
 
@@ -414,7 +435,7 @@ chmod 600 ~/.config/st-notify/token
 - `main` 含所有已完成的工作（`origin/main` 最新 commit 時間 2026-12-08 12:09 +0800）。
 - 遠端與本機都只剩 `main`。其他分支在 2026-12-08 刪除，名稱與 SHA 記在 `~/stanley-project/archive/` 下的 `uni-seeker-*-branches-*-2026-12-08.txt`。
 - 最後刪的兩個分支，內容都已經在 `main`：
-  - `feat/schema-wire-w3-market-scanner`（`61f099a`）：W3 由 PR #72、W4 由 PR #73 合併。
+  - `feat/schema-wire-w3-market-scanner`（`61f099a`）：第一個 commit（市場資料與掃描器型別）由 PR #72、第二個 commit（回測與策略型別）由 PR #73 合併。
   - `feat/talib-financedb-integration`（`508068b`）：原 PR #114 因 CI 裝不了 TA-Lib 而關閉，同樣功能由 PR #121（CI green redo of #114）合併。
 - **CI 現況（owner 已知並接受）**：
   - `main` 的 Backend CI 型別檢查（mypy）自 2026-06-22 起一直失敗。
