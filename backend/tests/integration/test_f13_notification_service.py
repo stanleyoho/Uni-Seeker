@@ -113,7 +113,7 @@ async def _mk_filing(
 async def test_notify_new_filings_sends_to_subscribed_users(
     db_session: AsyncSession, monkeypatch
 ) -> None:
-    monkeypatch.setattr(settings, "uni_telegram_bot_token", "fake-token")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "1111111111:TESTTESTTESTTESTTESTTESTTEST")
 
     user = await _mk_user(
         db_session,
@@ -149,7 +149,7 @@ async def test_notify_new_filings_sends_to_subscribed_users(
     }
     assert len(calls) == 1
     assert calls[0]["chat_id"] == "chat-1"
-    assert calls[0]["bot_token"] == "fake-token"
+    assert calls[0]["bot_token"] == "1111111111:TESTTESTTESTTESTTESTTESTTEST"
     assert "ACME Capital" in calls[0]["text"]
     assert "13F" in calls[0]["text"]
 
@@ -157,7 +157,7 @@ async def test_notify_new_filings_sends_to_subscribed_users(
 async def test_notify_skips_users_without_telegram_chat_id(
     db_session: AsyncSession, monkeypatch
 ) -> None:
-    monkeypatch.setattr(settings, "uni_telegram_bot_token", "fake")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "1111111111:TESTTESTTESTTESTTESTTESTTEST")
 
     user = await _mk_user(db_session, email="n2@x.com", username="n2", chat_id=None)
     filer = await _mk_filer(db_session, cik="0010000002", name="NoChat Co")
@@ -183,7 +183,7 @@ async def test_notify_skips_users_without_telegram_chat_id(
 async def test_notify_respects_notify_on_new_filing_false(
     db_session: AsyncSession, monkeypatch
 ) -> None:
-    monkeypatch.setattr(settings, "uni_telegram_bot_token", "fake")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "1111111111:TESTTESTTESTTESTTESTTESTTEST")
 
     user = await _mk_user(
         db_session,
@@ -211,7 +211,7 @@ async def test_notify_respects_notify_on_new_filing_false(
 
 
 async def test_notify_handles_partial_send_failures(db_session: AsyncSession, monkeypatch) -> None:
-    monkeypatch.setattr(settings, "uni_telegram_bot_token", "fake")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "1111111111:TESTTESTTESTTESTTESTTESTTEST")
 
     user_a = await _mk_user(db_session, email="na@x.com", username="na", chat_id="chat-a")
     user_b = await _mk_user(db_session, email="nb@x.com", username="nb", chat_id="chat-b")
@@ -237,7 +237,7 @@ async def test_notify_handles_partial_send_failures(db_session: AsyncSession, mo
 
 async def test_notify_cross_user_isolation(db_session: AsyncSession, monkeypatch) -> None:
     """User subscribed to filer X must NOT receive alerts for filer Y."""
-    monkeypatch.setattr(settings, "uni_telegram_bot_token", "fake")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "1111111111:TESTTESTTESTTESTTESTTESTTEST")
 
     user_x = await _mk_user(db_session, email="ix@x.com", username="ix", chat_id="chat-x")
     user_y = await _mk_user(db_session, email="iy@x.com", username="iy", chat_id="chat-y")
@@ -267,7 +267,7 @@ async def test_notify_cross_user_isolation(db_session: AsyncSession, monkeypatch
 async def test_notify_handles_empty_new_filings_is_noop(
     db_session: AsyncSession, monkeypatch
 ) -> None:
-    monkeypatch.setattr(settings, "uni_telegram_bot_token", "fake")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "1111111111:TESTTESTTESTTESTTESTTESTTEST")
 
     user = await _mk_user(db_session, email="ne@x.com", username="ne", chat_id="chat-e")
     filer = await _mk_filer(db_session, cik="0010000007", name="Empty Co")
@@ -296,7 +296,7 @@ async def test_notify_handles_empty_new_filings_is_noop(
 async def test_notify_message_format_contains_filer_and_filing_fields(
     db_session: AsyncSession, monkeypatch
 ) -> None:
-    monkeypatch.setattr(settings, "uni_telegram_bot_token", "fake")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "1111111111:TESTTESTTESTTESTTESTTESTTEST")
     monkeypatch.setattr(settings, "app_url", "https://example.test")
 
     user = await _mk_user(db_session, email="fm@x.com", username="fm", chat_id="chat-fm")
@@ -328,7 +328,7 @@ async def test_notify_message_format_contains_filer_and_filing_fields(
 
 async def test_notify_audit_log_written(db_session: AsyncSession, monkeypatch) -> None:
     """A single audit row records the fan-out summary."""
-    monkeypatch.setattr(settings, "uni_telegram_bot_token", "fake")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "1111111111:TESTTESTTESTTESTTESTTESTTEST")
 
     user = await _mk_user(db_session, email="al@x.com", username="al", chat_id="chat-al")
     filer = await _mk_filer(db_session, cik="0010000009", name="Audit Co")
@@ -355,9 +355,17 @@ async def test_notify_audit_log_written(db_session: AsyncSession, monkeypatch) -
     assert int(count.scalar() or 0) == 1
 
 
-async def test_notify_disabled_when_token_empty(db_session: AsyncSession, monkeypatch) -> None:
-    """uni_telegram_bot_token empty → globally disabled audit row, no sends."""
-    monkeypatch.setattr(settings, "uni_telegram_bot_token", "")
+async def test_notify_disabled_when_token_empty(
+    db_session: AsyncSession, monkeypatch, tmp_path
+) -> None:
+    """No token from any source → globally disabled audit row, no sends.
+
+    Both sources are cleared: the token now resolves through st_notify,
+    so a developer's real ~/.config/st-notify/token would otherwise make
+    this pass for the wrong reason.
+    """
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
+    monkeypatch.setenv("ST_NOTIFY_TOKEN_FILE", str(tmp_path / "absent"))
 
     user = await _mk_user(db_session, email="dis@x.com", username="dis", chat_id="chat-d")
     filer = await _mk_filer(db_session, cik="0010000010", name="Disabled Co")
@@ -392,7 +400,7 @@ async def test_notify_disabled_when_token_empty(db_session: AsyncSession, monkey
 
 
 async def test_notify_skips_inactive_users(db_session: AsyncSession, monkeypatch) -> None:
-    monkeypatch.setattr(settings, "uni_telegram_bot_token", "fake")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "1111111111:TESTTESTTESTTESTTESTTESTTEST")
 
     user = await _mk_user(
         db_session,

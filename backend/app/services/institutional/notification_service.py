@@ -37,6 +37,7 @@ from collections.abc import Sequence
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from st_notify import resolve_token
 
 from app.config import settings
 from app.db.models.institutional.filer import F13Filer
@@ -124,7 +125,7 @@ class F13NotificationService:
         # configured is the "globally disabled" state. Either channel
         # being live is enough to fan out — the dispatcher decides
         # per-user which channels actually fire.
-        tg_globally_enabled = bool(settings.uni_telegram_bot_token)
+        tg_globally_enabled = bool(resolve_token())
         email_globally_enabled = bool(settings.uni_smtp_host and settings.uni_smtp_from_addr)
         if not tg_globally_enabled and not email_globally_enabled:
             # Both channels off — log + emit a single "skipped" audit

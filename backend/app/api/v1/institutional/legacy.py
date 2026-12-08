@@ -23,6 +23,7 @@ from pydantic import BaseModel
 from app.modules.finmind.institutional_provider import (
     FinMindInstitutionalProvider,
 )
+from app.modules.finmind.symbols import to_finmind_id
 
 router = APIRouter(tags=["institutional.legacy"])
 
@@ -109,7 +110,7 @@ async def get_institutional(
     provider = FinMindInstitutionalProvider()
     try:
         raw = await provider.fetch_institutional(
-            stock_id=symbol.replace(".TW", "").replace(".TWO", ""),
+            stock_id=to_finmind_id(symbol),
             start_date=start_date,
             end_date=end_date,
         )

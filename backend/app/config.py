@@ -38,14 +38,25 @@ class Settings(BaseSettings):
     finmind_api_url: str = "https://api.finmindtrade.com/api/v4"
     finmind_api_token: str = ""
 
-    # Telegram (legacy single-channel notifier used by app.modules.notifier)
+    # Telegram — sync notifications go through the shared st-notify package,
+    # which owns the ST-Channel chat_id, the "uni-seeker" topic AND the
+    # token (see ~/.config/st-notify/token). Nothing here is read by the
+    # sync scheduler; these remain only so a deployed .env still validates.
     telegram_bot_token: str = ""
+    # No longer read by any application code — st_notify owns the chat_id
+    # since the sync scheduler moved to the shared notifier. Kept so an
+    # existing .env carrying it does not fail validation; drop it once the
+    # deployed .env files have been cleaned up.
     telegram_chat_id: str = ""
+    # Where AsyncNotifier parks messages that failed every retry, so a
+    # Telegram outage loses nothing. Relative paths resolve against the
+    # process cwd (backend/ under both uvicorn and docker).
+    telegram_dead_letter_path: str = "data/telegram_dead_letter.jsonl"
 
-    # Telegram (Uni-Seeker per-user fan-out — 13F new-filing alerts).
-    # Kept separate so the 13F notifier has its own bot identity and
-    # the legacy single-channel notifier above continues to work
-    # untouched. Empty string disables 13F TG notifications globally.
+    # The 13F per-user fan-out used to carry its own token copy here.
+    # It now resolves through st_notify like everything else (same bot),
+    # so no credential is configured in this repo at all. Retained only
+    # so a deployed .env still validates.
     uni_telegram_bot_token: str = ""
     # Frontend URL used when building "看詳情" links in TG messages.
     app_url: str = "http://localhost:3000"

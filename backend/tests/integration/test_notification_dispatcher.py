@@ -57,7 +57,7 @@ async def _mk_user(
 
 async def test_dispatch_both_channels_both_succeed(db_session: AsyncSession, monkeypatch) -> None:
     """User opted into TG + Email; both senders succeed."""
-    monkeypatch.setattr(settings, "uni_telegram_bot_token", "bot-tok")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "1111111111:TESTTESTTESTTESTTESTTESTTEST")
     monkeypatch.setattr(settings, "uni_smtp_host", "smtp.x")
     monkeypatch.setattr(settings, "uni_smtp_from_addr", "from@x")
     user = await _mk_user(
@@ -99,7 +99,7 @@ async def test_dispatch_only_telegram_when_email_opted_out(
     db_session: AsyncSession, monkeypatch
 ) -> None:
     """notify_via_email=False → only TG channel is attempted."""
-    monkeypatch.setattr(settings, "uni_telegram_bot_token", "bot-tok")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "1111111111:TESTTESTTESTTESTTESTTESTTEST")
     user = await _mk_user(
         db_session,
         email="tg-only@x.com",
@@ -136,7 +136,7 @@ async def test_dispatch_only_email_when_no_tg_chat_id(
     db_session: AsyncSession, monkeypatch
 ) -> None:
     """telegram_chat_id NULL → only Email channel attempted."""
-    monkeypatch.setattr(settings, "uni_telegram_bot_token", "bot-tok")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "1111111111:TESTTESTTESTTESTTESTTESTTEST")
     monkeypatch.setattr(settings, "uni_smtp_host", "smtp.x")
     monkeypatch.setattr(settings, "uni_smtp_from_addr", "from@x")
     user = await _mk_user(
@@ -213,7 +213,7 @@ async def test_dispatch_partial_success_tg_ok_email_fail(
     db_session: AsyncSession, monkeypatch
 ) -> None:
     """TG succeeds, Email fails — TG counted, email error visible."""
-    monkeypatch.setattr(settings, "uni_telegram_bot_token", "bot-tok")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "1111111111:TESTTESTTESTTESTTESTTESTTEST")
     user = await _mk_user(
         db_session,
         email="pf@x.com",
@@ -248,7 +248,7 @@ async def test_dispatch_tracks_attempt_count_correctly(
     db_session: AsyncSession, monkeypatch
 ) -> None:
     """attempted increments per channel actually fired."""
-    monkeypatch.setattr(settings, "uni_telegram_bot_token", "bot-tok")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "1111111111:TESTTESTTESTTESTTESTTESTTEST")
     user = await _mk_user(
         db_session,
         email="ac@x.com",
@@ -282,7 +282,7 @@ async def test_dispatch_tracks_attempt_count_correctly(
 
 async def test_dispatch_uses_pre_rendered_tg_text(db_session: AsyncSession, monkeypatch) -> None:
     """When caller passes ``tg_text`` we forward it verbatim to TG."""
-    monkeypatch.setattr(settings, "uni_telegram_bot_token", "bot-tok")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "1111111111:TESTTESTTESTTESTTESTTESTTEST")
     user = await _mk_user(
         db_session,
         email="tx@x.com",
@@ -350,9 +350,17 @@ async def test_dispatch_email_appends_deep_link_to_text(
     assert "查看詳情: https://app/x?y=1" in captured["body_text"]
 
 
-async def test_dispatch_no_tg_when_token_empty(db_session: AsyncSession, monkeypatch) -> None:
-    """Empty bot token → TG channel skipped even if chat_id present."""
-    monkeypatch.setattr(settings, "uni_telegram_bot_token", "")
+async def test_dispatch_no_tg_when_token_empty(
+    db_session: AsyncSession, monkeypatch, tmp_path
+) -> None:
+    """No bot token anywhere → TG channel skipped even if chat_id present.
+
+    Both sources must be cleared: the token resolves through st_notify,
+    so leaving the shared file in play would let a developer's real
+    ~/.config/st-notify/token make this test pass for the wrong reason.
+    """
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
+    monkeypatch.setenv("ST_NOTIFY_TOKEN_FILE", str(tmp_path / "absent"))
     user = await _mk_user(
         db_session,
         email="nt@x.com",
