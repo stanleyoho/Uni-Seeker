@@ -83,6 +83,7 @@
 - 收尾後追加（2026-12-08，Stanley 要求）：
   - GitHub 機密檢查（Uni-Seeker 是 PUBLIC）：mirror clone 全部 587 個 commit、3291 個 blob（含 134 個 PR ref）。gitleaks `no leaks found`；st-notify token、`backend/.env` 的 JWT／FinMind token／chat ID／DB URL 實際值逐字比對 blob 與 commit 訊息都是 0 筆；Telegram token 格式 0 筆；68 行帶密碼的 DB URL 都是預設值或佔位（`postgres:postgres`、`change_me`、`${POSTGRES_PASSWORD}`）。warroom（PRIVATE）gitleaks 0 筆。備註：公開 repo 有 1039 個 commit 的作者信箱是個人信箱（git 正常行為，未處理）。
   - Stanley 確認後刪除本機資料（沒有備份）：`dropdb uni_seeker`（1093 MB，之前沒有連線）、Redis key `uni:ai-commentary:2330.TW:2026-06-02`、5 個本地分支（`chore/coverage-wave4-sync-manager` 80498b8、`feat/phase1-foundation` 9170b1f、`feat/phase2-screener-notifier` 466c55a、`pull-115-merge` 831cb35、`feat/e2e-2-pg-integration-gate` 19294ab；後者先移除乾淨的 agent worktree `.claude/worktrees/agent-a8cccfd868b497f65`）、`backend/.env`、`backend/prediction_engine.db`、`backend/data/`、13 張 `.review-*.png`。刪除後 `pg_database` 查不到 `uni_seeker`，`uni:*` key 0 個，本地分支剩 `main`、`feat/talib-financedb-integration`。指南第 2 節改寫。
+  - 保留的 2 個遠端分支實查後也刪除（Stanley 確認）：T8 說它們「沒有已合併的 PR」是錯的。`feat/schema-wire-w3-market-scanner` 的 W3 commit `c97e0e5` 等於 PR #72 合併時的 head，W4 commit `61f099a` 由 PR #73 合併（新增的 14 行在 main 的 `api-client.ts` 都找得到）；`feat/talib-financedb-integration`（`508068b`）的 PR #114 是關閉的，但 PR #121（CI green redo of #114）已合併，26 個檔案在 main 都有（13 個相同、13 個是 main 後來又改過）。刪除前確認遠端 SHA，刪除後遠端與本機都只剩 `main`。指南第 13 節改寫。
 
 ## 檢討（Retro Gate：轉 done 前必填）
 

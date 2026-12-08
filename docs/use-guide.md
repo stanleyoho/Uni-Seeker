@@ -412,10 +412,10 @@ chmod 600 ~/.config/st-notify/token
 ## 13. 分支與 PR 狀態（2026-12-08）
 
 - `main` 含所有已完成的工作（`origin/main` 最新 commit 時間 2026-12-08 12:09 +0800）。
-- 遠端還留兩個分支，沒有已合併的 PR，保留以備日後參考：
-  - `feat/schema-wire-w3-market-scanner`
-  - `feat/talib-financedb-integration`（最新 commit `508068b feat(backend): TA-Lib indicators + candlestick patterns + FinanceDatabase US sector taxonomy`）
-- 其餘已合併或確認可刪的分支已刪除，清單在 `~/stanley-project/archive/` 下的 `uni-seeker-*-branches-*-2026-12-08.txt`。
+- 遠端與本機都只剩 `main`。其他分支在 2026-12-08 刪除，名稱與 SHA 記在 `~/stanley-project/archive/` 下的 `uni-seeker-*-branches-*-2026-12-08.txt`。
+- 最後刪的兩個分支，內容都已經在 `main`：
+  - `feat/schema-wire-w3-market-scanner`（`61f099a`）：W3 由 PR #72、W4 由 PR #73 合併。
+  - `feat/talib-financedb-integration`（`508068b`）：原 PR #114 因 CI 裝不了 TA-Lib 而關閉，同樣功能由 PR #121（CI green redo of #114）合併。
 - **CI 現況（owner 已知並接受）**：
   - `main` 的 Backend CI 型別檢查（mypy）自 2026-06-22 起一直失敗。
   - 2026-12-08 起 CI 另外因為 st-notify 變私有而裝不到依賴，且 Playwright 不支援 ubuntu26.04 runner。
