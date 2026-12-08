@@ -30,6 +30,19 @@ job_worker = BacktestJobWorker()
 
 
 @asynccontextmanager
+async def run_schedulers(enabled: bool) -> AsyncIterator[None]:
+    if not enabled:
+        yield
+        return
+    auto_scheduler.start()
+    try:
+        async with f13_lifespan_scheduler():
+            yield
+    finally:
+        auto_scheduler.stop()
+
+
+@asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     configure_logging(service="uni-seeker-backend")
     init_sentry(
@@ -46,15 +59,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # add_middleware after startup. Instrument call is left as a no-op
     # safety in case future code re-enters lifespan; the .expose() side
     # effect on a started app would re-throw the same RuntimeError.
-    auto_scheduler.start()
     await job_worker.start()
     # 13F refresh scheduler — UTC-anchored Pro daily / Basic weekly.
     # Kept distinct from AutoSyncScheduler (Asia/Taipei) so the two
     # cron cadences cannot interfere with each other's blast radius.
-    async with f13_lifespan_scheduler():
+    async with run_schedulers(settings.scheduler_enabled):
         yield
     await job_worker.stop()
-    auto_scheduler.stop()
 
     from app.cache import close_redis
 

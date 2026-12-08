@@ -131,6 +131,8 @@ class Settings(BaseSettings):
     uni_smtp_from_addr: str | None = None  # MAIL FROM (must be set)
     uni_smtp_use_tls: bool = True  # STARTTLS on submission port
 
+    scheduler_enabled: bool = False
+
     model_config = {"env_prefix": "UNI_", "env_file": ".env"}
 
 

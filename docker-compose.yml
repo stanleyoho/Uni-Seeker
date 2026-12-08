@@ -39,6 +39,7 @@ services:
       UNI_FINMIND_API_TOKEN: ${FINMIND_API_TOKEN:-}
       UNI_TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       UNI_TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      UNI_SCHEDULER_ENABLED: ${SCHEDULER_ENABLED:-false}
     depends_on:
       db:
         condition: service_healthy
