@@ -51,3 +51,8 @@ progress.md
 
 # planning docs — belong in primary workspace, not product repo
 daily-task/
+
+backend/data/
+
+!docs/images/*.png
+docker-compose.override.yml
