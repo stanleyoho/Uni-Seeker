@@ -80,6 +80,9 @@
   - Opus 審查 1 輪，0 必修。1 項建議：`.env.warroom` 仍設 `KUMA_PUSH_UNI_SEEKER_BACKEND`／`_FRONTEND`，warroom 不再推送後 Kuma 這兩個監控會一直 DOWN（推論，未登入 Kuma 查）。處理：退役說明與指南第 6 章都加上「還原後取消暫停 Kuma 監控」；實際暫停要 Stanley 登入 Kuma 做。
   - 重啟：`launchctl kickstart -k gui/$(id -u)/com.stanley.warroom` 前，8000／3001 由 `Python/2207`、`node/2317` 監聽；重啟後 warroom `state = running`、`pid = 5660`，8000／3001 沒有程序監聽，PID 2207、2317 已不存在，`:7777/` 回 200，`/nav` 不含 uni-seeker，`/service/uni-seeker` 回 404。
   - scanner：`launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.stanley.twse-stock-scanner.plist` 成功，`launchctl list` 查不到（卸載前是 `-	1	com.stanley.twse-stock-scanner`），plist 保留。`launcher.err` 卸載時 18826 行、最後修改 12:40:05；12:41:33、12:46:17、12:47:08 再查都還是 18826 行、修改時間不變（卸載前每 60 秒失敗一次）。
+- 收尾後追加（2026-12-08，Stanley 要求）：
+  - GitHub 機密檢查（Uni-Seeker 是 PUBLIC）：mirror clone 全部 587 個 commit、3291 個 blob（含 134 個 PR ref）。gitleaks `no leaks found`；st-notify token、`backend/.env` 的 JWT／FinMind token／chat ID／DB URL 實際值逐字比對 blob 與 commit 訊息都是 0 筆；Telegram token 格式 0 筆；68 行帶密碼的 DB URL 都是預設值或佔位（`postgres:postgres`、`change_me`、`${POSTGRES_PASSWORD}`）。warroom（PRIVATE）gitleaks 0 筆。備註：公開 repo 有 1039 個 commit 的作者信箱是個人信箱（git 正常行為，未處理）。
+  - Stanley 確認後刪除本機資料（沒有備份）：`dropdb uni_seeker`（1093 MB，之前沒有連線）、Redis key `uni:ai-commentary:2330.TW:2026-06-02`、5 個本地分支（`chore/coverage-wave4-sync-manager` 80498b8、`feat/phase1-foundation` 9170b1f、`feat/phase2-screener-notifier` 466c55a、`pull-115-merge` 831cb35、`feat/e2e-2-pg-integration-gate` 19294ab；後者先移除乾淨的 agent worktree `.claude/worktrees/agent-a8cccfd868b497f65`）、`backend/.env`、`backend/prediction_engine.db`、`backend/data/`、13 張 `.review-*.png`。刪除後 `pg_database` 查不到 `uni_seeker`，`uni:*` key 0 個，本地分支剩 `main`、`feat/talib-financedb-integration`。指南第 2 節改寫。
 
 ## 檢討（Retro Gate：轉 done 前必填）
 
